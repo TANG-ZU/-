@@ -352,9 +352,9 @@ h3{font-size:13px;font-weight:700;margin:16px 0 8px}
       </div>
       <div id="warn"></div>
       <div class="tags-legend">
-        <span><span class="tag ok">无冲突</span>与已选 / 行政班的课都不撞</span>
-        <span><span class="tag once">仅加课撞车</span>只在某周的一次性加课重叠，可协调</span>
-        <span><span class="tag bad">冲突</span>通识课常规时段重叠 —— 换教学班就能解决</span>
+        <span><span class="tag ok">无冲突</span>与已选 / 行政班的课（含加课）都不撞</span>
+        <span><span class="tag bad">加课冲突</span>某周一次性加课重叠，教务系统同样选不了 —— 换教学班</span>
+        <span><span class="tag bad">冲突</span>通识课常规时段重叠，教务系统选不了 —— 换教学班就能解决</span>
         <span><span class="tag once">与配课时段重叠</span>英语 / 体育撞上行政班课程，时间改不了，找学院确认</span>
       </div>
       <p class="muted" style="margin-top:10px">说明：英语班型只影响本工具的<b>时间推演</b>。若出现「英语课与行政班课程时间重叠」，多半是该行政班里小语种学生另有安排，请以学院和教务系统实际配课为准。</p>
@@ -886,7 +886,7 @@ function render(){
     }
     else if(lvAll===1){
       const o1 = all.find(o=>hitLevel(it.slots,o.slots)===1);
-      probs.push(`⚠️ <b>${it.name}</b>${tag} 与 <b>${o1?o1.name:"某课"}</b> 只在<b>一次性加课</b>上撞车，通常可请老师调课或自行取舍。`);
+      probs.push(`❌ <b>${it.name}</b>${tag}（${it.teacher}）与 <b>${o1?o1.name:"某课"}</b> 在<b>一次性加课</b>时段冲突，教务系统无法选课，请换教学班。`);
     }
   });
   /* 模块规则 */
@@ -918,7 +918,7 @@ function render(){
   }
   $("warn").innerHTML = probs.length
     ? probs.map(p=>`<div class="note ${p.startsWith("❌")?"err":""}">${p}</div>`).join("")
-    : (tsCount===4 ? `<div class="note" style="background:var(--okbg);color:var(--ok)">✅ 4 门通识课已选齐，且与行政班课表没有常规时段冲突。</div>` : "");
+    : (tsCount===4 ? `<div class="note" style="background:var(--okbg);color:var(--ok)">✅ 4 门通识课已选齐，且与行政班课表没有任何时段（含加课）冲突。</div>` : "");
 
   /* 各槽位状态标签 + 说明 */
   for(let i=0;i<4;i++){ updateSlotUI(i, items); }
@@ -954,9 +954,9 @@ function updateSlotUI(i, items){
     return;
   }
   const lv = levelAgainst(it.slots, "ts#"+i);
-  tg.textContent = lv===2 ? "冲突" : lv===1 ? "仅加课撞车" : "无冲突";
-  tg.className = "tag " + (lv===2 ? "bad" : lv===1 ? "once" : "ok");
-  pk.classList.toggle("warn", lv===2);
+  tg.textContent = lv===2 ? "冲突" : lv===1 ? "加课冲突" : "无冲突";
+  tg.className = "tag " + (lv>0 ? "bad" : "ok");
+  pk.classList.toggle("warn", lv>0);
   const rawTs = (S.slot[i].v>=0 && D.tongshi[S.slot[i].v]) ? D.tongshi[S.slot[i].v] : null;
   const rm = rawTs && rawTs.note ? " · 教室 " + rawTs.note : "";
   inf.innerHTML = `<b>${it.name}</b> · ${it.teacher} · ${it.module} · 容量${it.cap}${rm}<br><span class="muted">${fmtSlots(it.slots)}</span>`;
@@ -977,8 +977,8 @@ function updateEnUI(items){
   const tg = $("en-tag");
   if(!it){ tg.textContent = "未设置"; tg.className="tag"; $("en-info").innerHTML = `<span class="muted">当前按通知：C 班／日语班／英才班／国际班由系统配课。选一个可查看它会占用的时段。</span>`; return; }
   const lv = levelAgainst(it.slots, "en#-1");
-  tg.textContent = lv===2 ? "与配课时段重叠" : lv===1 ? "仅加课撞车" : "无冲突";
-  tg.className = "tag " + (lv===2 ? "once" : lv===1 ? "once" : "ok");
+  tg.textContent = lv===2 ? "与配课时段重叠" : lv===1 ? "加课与配课重叠" : "无冲突";
+  tg.className = "tag " + (lv>0 ? "once" : "ok");
   $("en-info").innerHTML = `<b>${it.name}</b> · ${it.teacher}<br><span class="muted">${fmtSlots(it.slots)}</span>`
     + (lv ? `<br><span class="muted">⚠ 该时段与行政班课程有重叠。英语按通知由系统配课，改不了 —— 请找学院教学秘书确认。</span>` : "");
 }
@@ -1087,7 +1087,8 @@ function drawTimetableCanvas(){
       const w = colW - 5, h = (s.periods[1]-s.periods[0]+1)*rowH - 5;
       const pal = PAL[it.kind] || PAL.fix;
       if(once){ c.fillStyle = "#ffffff"; c.fillRect(x, y, w, h);
-        c.strokeStyle = pal[1]; c.setLineDash([4,3]); c.strokeRect(x+.5, y+.5, w-1, h-1); c.setLineDash([]); }
+        if(clash.has(ix)){ c.strokeStyle = "#e78c84"; c.lineWidth = 2; c.setLineDash([4,3]); c.strokeRect(x+.5, y+.5, w-1, h-1); c.setLineDash([]); c.lineWidth = 1; }
+        else { c.strokeStyle = pal[1]; c.setLineDash([4,3]); c.strokeRect(x+.5, y+.5, w-1, h-1); c.setLineDash([]); } }
       else { c.fillStyle = pal[0]; c.fillRect(x, y, w, h);
         if(clash.has(ix)){ c.strokeStyle = "#e78c84"; c.lineWidth = 2; c.strokeRect(x, y, w, h); c.lineWidth = 1; } }
       c.fillStyle = pal[1]; c.textAlign = "center";
@@ -1175,27 +1176,22 @@ function buildCombosAll(P, soft){
   const a = P.a;
   for(let i=0;i<a.length;i++) for(let k=i+1;k<a.length;k++){
     if(a[i].t.course === a[k].t.course) continue;
-    if(hitLevel(a[i].t.slots, a[k].t.slots) === 2) continue;
+    if(hit(a[i].t.slots, a[k].t.slots)) continue;
     for(const [m2, m3, list2, list3] of pairs){
       for(const bb of list2){
-        if(hitLevel(a[i].t.slots, bb.t.slots)===2 || hitLevel(a[k].t.slots, bb.t.slots)===2) continue;
+        if(hit(a[i].t.slots, bb.t.slots) || hit(a[k].t.slots, bb.t.slots)) continue;
         for(const cc of list3){
+          if(hit(a[i].t.slots, cc.t.slots) || hit(a[k].t.slots, cc.t.slots) || hit(bb.t.slots, cc.t.slots)) continue;
           const four = [a[i], a[k], bb, cc];
-          let bad = false, once = 0;
-          for(let x=0;x<4;x++) for(let y=x+1;y<4;y++){
-            const l = hitLevel(four[x].t.slots, four[y].t.slots);
-            if(l===2){ bad=true; break; } else if(l===1) once++;
-          }
-          if(bad) continue;
           const softHits = softSlots.length ? four.filter(x=>hit(x.t.slots, softSlots)).length : 0;
           const days = new Set(); let sat = false, sun = false;
           four.forEach(r=>r.t.slots.forEach(s=>{ days.add(s.day); if(s.day==="六")sat=true; if(s.day==="日")sun=true; }));
-          combos.push({four, mods:["人文价值","人文价值",m2,m3], once, softHits, days:days.size, sat, sun});
+          combos.push({four, mods:["人文价值","人文价值",m2,m3], softHits, days:days.size, sat, sun});
         }
       }
     }
   }
-  combos.sort((x,y)=> x.once-y.once || x.softHits-y.softHits || x.days-y.days || (x.sat+x.sun)-(y.sat+y.sun));
+  combos.sort((x,y)=> x.softHits-y.softHits || x.days-y.days || (x.sat+x.sun)-(y.sat+y.sun));
   return combos;
 }
 function autoPick(){
